@@ -145,8 +145,8 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
       readBody: async (req) => (await req.json()) as Record<string, unknown>,
       json: (body, status = 200) => Response.json(body, { status }),
     });
-    const read = async () => {
-      const url = new URL("http://127.0.0.1:4000/api/inbox/sessions");
+    const read = async (homes = true) => {
+      const url = new URL(`http://127.0.0.1:4000/api/inbox/sessions${homes ? "?orca_homes=1" : ""}`);
       const res = await c.route(new Request(url, { headers: { host: "127.0.0.1:4000" } }), url, true, null);
       return (await res!.json()) as { projects: InboxComposeProject[]; launch?: InboxComposeLaunch };
     };
@@ -180,8 +180,11 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
   });
 
   test("only New message's To gets sleeping Homes: a coordinator's or the assistant's list of sessions does not", async () => {
-    const { model } = compose([{ bot: "MR reviewer", session: SESSION, root: null, at: null }]);
+    const { model, read } = compose([{ bot: "MR reviewer", session: SESSION, root: null, at: null }]);
     expect(model()).toEqual([]);
+    // The same route read by any other view (the Board, a coordinator's agent menu, the palette) asks without orca_homes.
+    expect((await read(false)).projects).toEqual([]);
+    expect((await read()).projects).toHaveLength(1);
   });
 
   test("no Home (Orca closed it, or never had one): a Send to that session is refused", async () => {

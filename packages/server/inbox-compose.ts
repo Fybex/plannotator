@@ -529,7 +529,8 @@ export function createInboxCompose(options: {
         serverSession,
         ...(options.machine ? { machine: options.machine() } : {}),
         home: homedir(),
-        projects: withPlaces(sessionsModel(options.coordinatorWorkers?.(), true), here),
+        // `orca_homes=1`: New message's To, which alone offers the Orca bots' sleeping Homes.
+        projects: withPlaces(sessionsModel(options.coordinatorWorkers?.(), url.searchParams.get("orca_homes") === "1"), here),
         ...(session ? { session: { session, live: live.askerLive(session) } } : {}),
         // Launch (only while `inboxLaunch.enabled`, on unless false; read live): the agents To offers to start and the folder menu's projects.
         ...(options.launch ? { launch: withOwnStarts(withOrcaFolders(await options.launch.composeBlock(owner && !isCrossSiteRequest(req) ? { pick: trustPick(url) } : null))) } : {}),

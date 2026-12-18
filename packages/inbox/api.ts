@@ -1522,8 +1522,9 @@ export const inboxApi = {
   // Step 8: New message to a live session of the thread's project.
   // Compose: every live session, a new thread, Send to another session, and drafts.
   /** `machine`: a linked machine's sessions and launch block, read through the forward (remote launch); absent: this Inbox's. */
-  composeSessions: (session?: string | null, trust?: ComposeTrustPick | null, machine?: string | null) => {
-    const query = new URLSearchParams({ ...(session ? { session } : {}), ...(trust ? { trust_agent: trust.agent, trust_project: trust.project } : {}) }).toString();
+  /** `homes`: with the Orca bots' sleeping Home chats (`orca_homes=1`; New message's To alone asks for them). */
+  composeSessions: (session?: string | null, trust?: ComposeTrustPick | null, machine?: string | null, homes = false) => {
+    const query = new URLSearchParams({ ...(session ? { session } : {}), ...(trust ? { trust_agent: trust.agent, trust_project: trust.project } : {}), ...(homes ? { orca_homes: '1' } : {}) }).toString();
     return get<ComposeSessionsModel>(inboxUrl('/sessions', query || undefined, machine));
   },
   /**

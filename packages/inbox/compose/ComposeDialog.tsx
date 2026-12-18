@@ -245,7 +245,7 @@ export function ComposeDialog(props: ComposeDialogProps) {
   const keptPaths = useRef(new Map<string, string>());
   // A typed folder has no project id, so no sessions read can look at its files (Trust and start is not offered for it).
   const trustPick = startPick && !startPick.folder ? startPick : null;
-  const { model: sessionsRead, load: loadHere } = useComposeSessions(true, transport?.sessions, trustPick && !trustPick.machine ? { agent: trustPick.agent, project: trustPick.projectId } : null);
+  const { model: sessionsRead, load: loadHere } = useComposeSessions(true, transport?.sessions, trustPick && !trustPick.machine ? { agent: trustPick.agent, project: trustPick.projectId } : null, null, true);
   // An agent too old for Plannotator's plugin is offered in To with Start held (heldStart.ts), here and on each linked machine.
   const model = useHeldStarts(sessionsRead);
   // Linked machines (remote launch): each one's launch block, read through the forward while launch is on here.

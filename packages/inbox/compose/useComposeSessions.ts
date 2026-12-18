@@ -18,7 +18,7 @@ export const COMPOSE_SESSIONS_REFRESH_MS = 5_000;
  * A session the person named carries that name as its `label` (agents/agentNames.ts); New message sends no label.
  * `machine`: a linked machine's sessions and launch block, through the forward (a coordinator that lives there).
  */
-export function useComposeSessions(active: boolean, loader?: ComposeSessionsLoader, trust: ComposeTrustPick | null = null, machine: string | null = null) {
+export function useComposeSessions(active: boolean, loader?: ComposeSessionsLoader, trust: ComposeTrustPick | null = null, machine: string | null = null, homes = false) {
   const [model, setModel] = useState<ComposeSessionsModel | null>(null);
   const trustNow = useRef(trust);
   trustNow.current = trust;
@@ -27,7 +27,7 @@ export function useComposeSessions(active: boolean, loader?: ComposeSessionsLoad
   const load = useCallback(async () => {
     const pick = trustNow.current;
     try {
-      const next = await (loader ? loader(pick) : inboxApi.composeSessions(null, pick, machineNow.current));
+      const next = await (loader ? loader(pick) : inboxApi.composeSessions(null, pick, machineNow.current, homes));
       if (pick?.agent === trustNow.current?.agent && pick?.project === trustNow.current?.project) setModel(next);
       return next;
     } catch {
