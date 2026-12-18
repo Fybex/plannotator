@@ -160,7 +160,7 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
         return { status: 0, body: { code: (error as { code?: string }).code } };
       }
     };
-    return { read, send, store, project, botHome };
+    return { read, send, store, project, botHome, model: () => c.sessionsModel() };
   }
 
   test("a sleeping Home is listed by its bot's name, asleep, in its project", async () => {
@@ -177,6 +177,11 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
     expect((await elsewhere.read()).projects.map((g) => [g.project.root, g.project.name, g.sessions[0]!.orca_bot])).toEqual([["/Users/me/.orca/bots/thesis", "Thesis", "Thesis"]]);
     const nowhere = compose([{ bot: "Researcher", session: "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", root: null, at: null }]);
     expect((await nowhere.read()).projects).toEqual([]);
+  });
+
+  test("only New message's To gets sleeping Homes: a coordinator's or the assistant's list of sessions does not", async () => {
+    const { model } = compose([{ bot: "MR reviewer", session: SESSION, root: null, at: null }]);
+    expect(model()).toEqual([]);
   });
 
   test("no Home (Orca closed it, or never had one): a Send to that session is refused", async () => {

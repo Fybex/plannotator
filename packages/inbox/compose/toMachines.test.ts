@@ -222,8 +222,11 @@ describe('Start new everywhere: every other project and the folders Orca knows',
     expect(read(typed([withFolders()], 'chief')).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in chief-of-staff', '+ Codex in chief-of-staff', '+ Pi in chief-of-staff']);
   });
 
-  test("a linked machine's list never carries this computer's Orca folders", () => {
-    const there = atlas({ launch: { ...atlas().launch!, orca_folders: folders } });
-    expect(read(browse([lumen(), there], ATLAS)).some((w) => w.includes('tide-docs'))).toBe(false);
+  test("a linked machine offers its own Orca folders, as starts there; this computer's stay off its list", () => {
+    const there = atlas({ launch: { ...atlas().launch!, orca_folders: [{ name: 'kiln-docs', root: '/Users/atlas/kiln-docs' }] } });
+    const items = browse([withFolders(), there], ATLAS);
+    expect(read(items).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in kiln-render', '+ Pi in kiln-render', '+ Claude Code in tidepool', '+ Claude Code in kiln-docs']);
+    const row = items.find((i) => i.type === 'start' && i.start.project.name === 'kiln-docs');
+    expect(row?.type === 'start' && (row.start.project as MachineLaunchProject).machine).toBe(ATLAS);
   });
 });

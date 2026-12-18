@@ -173,11 +173,12 @@ export function createInboxCompose(options: {
     }));
   };
 
-  const sessionsModel = (workers?: ReadonlySet<string>): InboxComposeProject[] => {
+  /** `homesToo`: with the Orca bots' sleeping Home chats (New message's To only; a coordinator or the assistant sees live sessions alone). */
+  const sessionsModel = (workers?: ReadonlySet<string>, homesToo = false): InboxComposeProject[] => {
     const lastThreads = store.lastThreadsBySession();
     const groups = new Map<string, { project: InboxComposeProject["project"]; sessions: (InboxComposeSession & { activity: number })[] }>();
     const background = options.background?.();
-    const homes = options.orcaHomes?.() ?? [];
+    const homes = homesToo ? (options.orcaHomes?.() ?? []) : [];
     const botOf = new Map(homes.map((home) => [home.session, home.bot]));
     const listed = new Set<string>();
     for (const entry of live.allLive()) {
@@ -263,7 +264,7 @@ export function createInboxCompose(options: {
     return home ? { host: ORCA_HOME_HOST, session, root: home.root } : null;
   };
 
-  const draftStatus = (draft: InboxDraft): InboxDraftStatus => (draft.to === null ? "none" : live.isSessionLive(draft.to.session) ? "live" : "ended");
+  const draftStatus = (draft: InboxDraft): InboxDraftStatus => (draft.to === null ? "none" : live.isSessionLive(draft.to.session) || sleepingHome(draft.to) ? "live" : "ended");
   const withStatus = (draft: InboxDraft) => ({ ...draft, status: draftStatus(draft) });
 
   /** A new thread the person writes, addressed to one live session (compose's Send). */
@@ -528,7 +529,7 @@ export function createInboxCompose(options: {
         serverSession,
         ...(options.machine ? { machine: options.machine() } : {}),
         home: homedir(),
-        projects: withPlaces(sessionsModel(options.coordinatorWorkers?.()), here),
+        projects: withPlaces(sessionsModel(options.coordinatorWorkers?.(), true), here),
         ...(session ? { session: { session, live: live.askerLive(session) } } : {}),
         // Launch (only while `inboxLaunch.enabled`, on unless false; read live): the agents To offers to start and the folder menu's projects.
         ...(options.launch ? { launch: withOwnStarts(withOrcaFolders(await options.launch.composeBlock(owner && !isCrossSiteRequest(req) ? { pick: trustPick(url) } : null))) } : {}),

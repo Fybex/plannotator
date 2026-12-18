@@ -7,7 +7,7 @@ function withScratch(block: InboxComposeLaunch | undefined, machine: { id: strin
   if (!block || block.agents.length === 0) return null;
   const on = (p: MachineLaunchProject): MachineLaunchProject => (machine ? { ...p, machine: machine.id, machine_name: machine.name } : p);
   const projects = block.projects.length === 0 && block.scratch ? [scratchProject(block.scratch.root)] : block.projects;
-  return projects.length ? { agents: block.agents, projects: projects.map(on) } : null;
+  return projects.length ? { agents: block.agents, projects: projects.map(on), ...(block.orca_folders?.length ? { orca_folders: block.orca_folders } : {}) } : null;
 }
 
 export function linkedToMachines(

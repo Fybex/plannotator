@@ -107,12 +107,12 @@ function startRows(m: ToMachine, kinds: readonly { agent: string; name: string }
   return rows;
 }
 
-/** A machine's other projects that exist (most recently active first), then this computer's Orca folders that are not projects. */
+/** A machine's other projects that exist (most recently active first), then its Orca folders that are not projects (a linked machine's start there). */
 function otherPlaces(m: ToMachine, except: MachineLaunchProject | null): MachineLaunchProject[] {
   const launch = m.launch;
   if (!launch) return [];
   const projects = launch.projects.filter((p) => p.id !== except?.id && p.exists && !p.slow);
-  const folders = m.self ? (launch.orca_folders ?? []).map((f) => folderProject(f.root, f.name)) : [];
+  const folders = (launch.orca_folders ?? []).map((f): MachineLaunchProject => ({ ...folderProject(f.root, f.name), ...(m.machine ? { machine: m.machine, machine_name: m.name } : {}) }));
   return [...projects, ...folders];
 }
 
