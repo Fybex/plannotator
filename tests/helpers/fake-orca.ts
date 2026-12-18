@@ -68,6 +68,11 @@ export interface FakeOrcaState {
    * `invalid_argument`. Starting a chat works as on a newer one.
    */
   old?: true;
+  /**
+   * `orca bot list --json` / `orca bot chats --bot <name> --json` (github.com/stablyai/orca src/cli/bots): the bots, each
+   * with its Home chat's id (`home`) and whether Orca closed it. Absent: an Orca with no bots (`bot` unknown).
+   */
+  bots?: { name: string; home?: string; homeClosed?: true; others?: number }[];
 }
 
 /** One mail `orchestration send` took (`mail.jsonl`): the body as it arrived (`--body-file -`: from stdin). */
@@ -106,6 +111,15 @@ if (command === "status") {
   out({ id: "x", ok: true, result: { app: { running: state.running, pid: state.running ? 1 : null }, runtime: { state: state.running ? "ready" : "not_running", reachable: state.running, runtimeId: state.running ? "r1" : null, ...(state.running && state.version ? { appVersion: state.version } : {}) }, graph: { state: state.running ? "ready" : "not_running" } }, _meta: { runtimeId: "r1" } });
 }
 if (!state.running) refuse("runtime_unavailable", "Orca isn't running right now.");
+if (command === "bot list") {
+  if (!state.bots) refuse("invalid_argument", "Unknown command: bot list");
+  out({ id: "x", ok: true, result: { bots: state.bots.map((b) => ({ id: "bot-" + b.name, name: b.name, agent: "claude", chats: { count: 1, home: !!b.home } })), unreachable: [] }, _meta: { runtimeId: "r1" } });
+}
+if (command === "bot chats") {
+  const bot = (state.bots || []).find((b) => b.name === flag("bot"));
+  if (!bot) refuse("not_found", "No bot " + flag("bot"));
+  out({ id: "x", ok: true, result: { bot: bot.name, chats: bot.home ? [{ id: bot.home, title: bot.name, home: true, self: false, closed: !!bot.homeClosed }, ...Array.from({ length: bot.others || 1 }, (_, i) => ({ id: "00000000-0000-4000-8000-" + String(i).padStart(12, "0"), title: "Other chat " + i, lastSaid: "x".repeat(600), home: false, closed: false }))] : [] }, _meta: { runtimeId: "r1" } });
+}
 if (command === "repo list") out({ id: "x", ok: true, result: { repos: state.repos }, _meta: { runtimeId: "r1" } });
 if (command === "worktree list") {
   // A slow Orca: the answer comes after this long (a wait, not a busy loop).

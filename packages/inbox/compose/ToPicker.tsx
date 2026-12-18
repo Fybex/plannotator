@@ -82,7 +82,7 @@ export function ToPicker({
   const nameOf = useSessionNames();
   const places = useAgentPlaces();
   const all = useMemo<readonly ToMachine[]>(
-    () => machines ?? [{ key: HERE, machine: null, name: '', self: true, asleep: false, since: null, home, groups, launch: start ? { agents: start.launch.agents, projects: start.launch.projects } : null, notice: null }],
+    () => machines ?? [{ key: HERE, machine: null, name: '', self: true, asleep: false, since: null, home, groups, launch: start ? { agents: start.launch.agents, projects: start.launch.projects, orca_folders: start.launch.orca_folders } : null, notice: null }],
     [machines, groups, start, home],
   );
   const [chosen, setChosen] = useState(opensOn ?? HERE);
@@ -337,7 +337,8 @@ export function ToPicker({
           // An asleep machine's agents can't take a message now: shown, as the sidebar shows them, not picked.
           const asleep = item.machine.asleep;
           // A computer's row leads with the session's name, as the sidebar names it (sessionNames.tsx); none: as before.
-          const name = phone ? null : nameOf(target);
+          // An Orca bot's Home chat reads by its bot's name, whatever the chat was called.
+          const name = phone ? null : (target.orca_bot ?? nameOf(target));
           const cloud = isCloudTarget(target);
           const tail = name ? apart.get(target.session) : undefined;
           // Where it lives, working, or when it started: what a phone's sheet says too (toRowWhen.ts).

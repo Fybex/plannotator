@@ -24,3 +24,8 @@ test("the Board's card: working, idle, ended (not live), and nothing for a live 
   ];
   expect(['cc', 'pi', 'codex', 'gone'].map((session) => agentState(session, live))).toEqual(['working', 'idle', null, 'ended']);
 });
+
+test("an Orca bot's Home whose chat sleeps says Asleep, not Idle (its host said nothing since it slept)", () => {
+  expect(busyWord({ busy: null, sleeping: true })).toBe('Asleep');
+  expect(busyWord({ busy: null, sleeping: true, inbox_off: true })).toBe('Inbox off');
+});

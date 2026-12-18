@@ -358,6 +358,7 @@ import { createInboxVoice } from "./inbox-voice";
 import { createInboxQwenWake, type InboxQwenWake } from "./inbox-qwen-wake";
 import { createInboxT3Wake, createT3ModOwner, type InboxT3Wake, type T3Connect } from "./inbox-t3-wake";
 import { createInboxOrcaWake, orcaWakeHold } from "./inbox-orca-chat-wake";
+import { createInboxOrcaPlaces } from "./inbox-orca-places";
 import { createInboxAntigravityWake, type InboxAntigravityWake } from "./inbox-antigravity-wake";
 import { antigravityHandoverAdmit, createAntigravityHandovers } from "./inbox-antigravity-handovers";
 import { INBOX_ANTIGRAVITY_LINKS_FOLDER, isAntigravityConversationId } from "@plannotator/core/inbox-types";
@@ -6700,6 +6701,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     far: { idsFor: (session) => farWakes.pendingFor(session).map((wake) => wake.command.id), onWake: (listener) => farWakes.onWake(listener) },
     ...options.orcaWake,
   });
+  // What New message's To offers from Orca besides polling sessions: bot Homes, Orca's repositories (inbox-orca-places.ts).
+  const orcaPlaces = createInboxOrcaPlaces({
+    environment: agentEnvironment,
+    orcaCall: async () => (orcaCallOfLaunch ? orcaCallOfLaunch() : null),
+    sessionsOf: (chat) => orcaWake.sessionsOf(chat),
+  });
   const t3Wake = createInboxT3Wake({
     store: farHosts.store,
     dataDir,
@@ -8566,6 +8573,10 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   let combineUploads: () => string[] = () => [];
   let assistantUploads: () => string[] = () => [];
   const compose = createInboxCompose({
+    // New message's To: each Orca bot's Home chat by its bot's name, asleep or not (inbox-orca-chat-wake.ts `homes`).
+    orcaHomes: () => orcaPlaces.homes(),
+    // "Start new" in Orca's repositories and the bots' folders that are not projects yet.
+    orcaFolders: () => orcaPlaces.folders(),
     coordinatorWorkers: () => coordinators.workerSessions(store),
     coordinator: {
       on: coordinatorOn,

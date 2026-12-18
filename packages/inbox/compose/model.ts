@@ -143,8 +143,8 @@ export function startedLine(target: Pick<ComposeTarget, 'started_at'>): string {
  * T3 Code, Antigravity): no word, never "Idle" (the owner's truth rules, 2026-11-18). Every place that names a live
  * session's state goes through this.
  */
-export const busyWord = (target: Pick<ComposeTarget, 'busy'> & { inbox_off?: true }): 'Working' | 'Idle' | typeof INBOX_OFF_LABEL | null =>
-  target.inbox_off === true ? INBOX_OFF_LABEL : target.busy === true ? 'Working' : target.busy === false ? 'Idle' : null;
+export const busyWord = (target: Pick<ComposeTarget, 'busy'> & { inbox_off?: true; sleeping?: true }): 'Working' | 'Idle' | 'Asleep' | typeof INBOX_OFF_LABEL | null =>
+  target.inbox_off === true ? INBOX_OFF_LABEL : target.sleeping === true ? 'Asleep' : target.busy === true ? 'Working' : target.busy === false ? 'Idle' : null;
 
 /** The subject a message starts its thread with: the store's own rule for a thread the person starts (core), so the preview never differs. */
 export function subjectPreview(body: string, files: readonly string[] = []): string | null {

@@ -94,16 +94,16 @@ describe('browsing: one machine at a time', () => {
     const machine = lumen();
     for (const s of machine.groups[0]!.sessions) s.coordinator_started = true;
     expect(liveCount(machine)).toBe(0);
-    expect(browse([machine]).filter(pickable).map((item) => item.type)).toEqual(['start', 'start', 'start']);
+    expect(browse([machine]).filter(pickable).map((item) => item.type)).toEqual(['start', 'start', 'start', 'start']);
     const board = toItems({ machines: [{ ...machine, launch: null }], chosen: HERE, query: '', current: null, includeWorkers: true });
     expect(board.filter(pickable)).toHaveLength(2);
   });
 
   test('one machine: Running, then Start new with each agent in the default project; no machine names anywhere', () => {
-    expect(read(browse([lumen()]))).toEqual(['[Running]', 'claude-code Colour tokens', 'codex Docs pass', '[Start new]', '+ Claude Code in lantern-web', '+ Codex in lantern-web', '+ Pi in lantern-web']);
+    expect(read(browse([lumen()]))).toEqual(['[Running]', 'claude-code Colour tokens', 'codex Docs pass', '[Start new]', '+ Claude Code in lantern-web', '+ Codex in lantern-web', '+ Pi in lantern-web', '+ Claude Code in harbor-api']);
     // The project the person is looking at is where a new agent starts.
     const there = toItems({ machines: [lumen()], chosen: HERE, query: '', current: { id: 'prj_ha', root: null } });
-    expect(read(there).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in harbor-api', '+ Codex in harbor-api', '+ Pi in harbor-api']);
+    expect(read(there).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in harbor-api', '+ Codex in harbor-api', '+ Pi in harbor-api', '+ Claude Code in lantern-web']);
   });
 
   test('sessions only and one machine (the Board, or starting off): the plain list with no captions, as it always was', () => {
@@ -112,10 +112,10 @@ describe('browsing: one machine at a time', () => {
 
   test("two machines: the chosen machine's agents and starts only, a kind it lacks says so, its starts carry the machine", () => {
     const items = browse([lumen(), atlas()], ATLAS);
-    expect(read(items)).toEqual(['[Running]', 'claude-code Staging certs', 'pi Render queue', '[Start new]', '+ Claude Code in kiln-render', 'Codex: Not on Atlas', '+ Pi in kiln-render']);
+    expect(read(items)).toEqual(['[Running]', 'claude-code Staging certs', 'pi Render queue', '[Start new]', '+ Claude Code in kiln-render', 'Codex: Not on Atlas', '+ Pi in kiln-render', '+ Claude Code in tidepool']);
     const start = items.find((i) => i.type === 'start');
     expect(start?.type === 'start' && (start.start.project as MachineLaunchProject).machine).toBe(ATLAS);
-    expect(items.filter(pickable).map((i) => i.type)).toEqual(['session', 'session', 'start', 'start']);
+    expect(items.filter(pickable).map((i) => i.type)).toEqual(['session', 'session', 'start', 'start', 'start']);
     // This computer's list names none of Atlas's.
     expect(read(browse([lumen(), atlas()], HERE))).not.toContain('claude-code Staging certs');
   });
@@ -142,7 +142,7 @@ describe('browsing: one machine at a time', () => {
   });
 
   test('nothing running there: says so, then its starts', () => {
-    expect(read(browse([lumen(), atlas({ groups: [] })], ATLAS))).toEqual(['[Nothing running]', '[Start new]', '+ Claude Code in kiln-render', 'Codex: Not on Atlas', '+ Pi in kiln-render']);
+    expect(read(browse([lumen(), atlas({ groups: [] })], ATLAS))).toEqual(['[Nothing running]', '[Start new]', '+ Claude Code in kiln-render', 'Codex: Not on Atlas', '+ Pi in kiln-render', '+ Claude Code in tidepool']);
   });
 
   test("asleep: since when, its agents shown but not offered, its starts still offered (they wait for it)", () => {
@@ -196,5 +196,34 @@ describe('the switch on a computer: who keeps a button', () => {
     expect(fit.shown).toEqual([HERE, 'fern']);
     expect(fit.rest).toEqual([ATLAS, 'orbit', 'quill']);
     expect(fitMachineSwitch({ keys, widths: [190, 190, 180, 190, 190], avail: 534, moreWidth: 90, chosen: HERE }).shown).toEqual([HERE, ATLAS]);
+  });
+});
+
+describe('Start new everywhere: every other project and the folders Orca knows', () => {
+  const folders = [{ name: 'tide-docs', root: '/Users/me/tide-docs' }, { name: 'chief-of-staff', root: '/Users/me/.orca/bots/chief-of-staff' }];
+  const withFolders = (over: Partial<ToMachine> = {}) => lumen({ launch: { ...lumen().launch!, orca_folders: folders }, ...over });
+
+  test('browsing: each agent in the default project, then the first agent in every other project and Orca folder', () => {
+    const starts = read(browse([withFolders()])).filter((w) => w.startsWith('+'));
+    expect(starts).toEqual(['+ Claude Code in lantern-web', '+ Codex in lantern-web', '+ Pi in lantern-web', '+ Claude Code in harbor-api', '+ Claude Code in tide-docs', '+ Claude Code in chief-of-staff']);
+  });
+
+  test("an Orca folder's row is a folder start, keyed apart from a project's", () => {
+    const row = browse([withFolders()]).find((i) => i.type === 'start' && i.start.project.name === 'tide-docs');
+    expect(row?.type === 'start' && row.start.project).toEqual({ id: 'folder:/Users/me/tide-docs', name: 'tide-docs', root: '/Users/me/tide-docs', exists: true });
+  });
+
+  test('a missing or slow project is not offered as another place', () => {
+    const launch = { agents: [CLAUDE], projects: [project('prj_lw', 'lantern-web', '/Users/me/lantern-web'), { ...project('prj_gone', 'gone', '/Users/me/gone'), exists: false }, { ...project('prj_nas', 'nas', '/Volumes/nas/x'), slow: true as const }] };
+    expect(read(browse([lumen({ launch })])).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in lantern-web']);
+  });
+
+  test('typing offers every agent in a matching Orca folder', () => {
+    expect(read(typed([withFolders()], 'chief')).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in chief-of-staff', '+ Codex in chief-of-staff', '+ Pi in chief-of-staff']);
+  });
+
+  test("a linked machine's list never carries this computer's Orca folders", () => {
+    const there = atlas({ launch: { ...atlas().launch!, orca_folders: folders } });
+    expect(read(browse([lumen(), there], ATLAS)).some((w) => w.includes('tide-docs'))).toBe(false);
   });
 });

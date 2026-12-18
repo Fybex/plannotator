@@ -5013,6 +5013,10 @@ export interface InboxComposeSession {
   /** The linked git worktree of its project's repository it works in, by its folder's name ("fix-a"). Absent in the main checkout. Additive. */
   worktree?: string;
   inbox_off?: true;
+  /** It is an Orca bot's Home chat (`orca bot list`): the bot's name, which To shows for it. Additive. */
+  orca_bot?: string;
+  /** Its Orca chat sleeps (Orca has it open; its Claude does not poll): a Send rings it awake. Only on an `orca_bot` row. Additive. */
+  sleeping?: true;
 }
 
 /**
@@ -5421,6 +5425,11 @@ export interface InboxComposeLaunch {
   finder?: true;
   /** New message's "Starts in" (approval "new-message-starts-in"): where a new session can start on this machine. Absent from an older Inbox. */
   start_in?: InboxComposeStartIn;
+  /**
+   * Folders Orca knows that are not projects yet (its repositories, the bots' folders; inbox-orca-places.ts): "Start
+   * new" offers each as a folder start, as "Another folder…" would. Absent with none, and from an older Inbox.
+   */
+  orca_folders?: { name: string; root: string }[];
 }
 
 /**

@@ -76,7 +76,7 @@ export function PhoneToSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const all = useMemo<readonly ToMachine[]>(
-    () => machines ?? [{ key: HERE, machine: null, name: '', self: true, asleep: false, since: null, home: null, groups, launch: start ? { agents: start.launch.agents, projects: start.launch.projects } : null, notice: null }],
+    () => machines ?? [{ key: HERE, machine: null, name: '', self: true, asleep: false, since: null, home: null, groups, launch: start ? { agents: start.launch.agents, projects: start.launch.projects, orca_folders: start.launch.orca_folders } : null, notice: null }],
     [machines, groups, start],
   );
   const typing = query.trim() !== '';

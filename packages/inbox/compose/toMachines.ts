@@ -5,7 +5,7 @@
  */
 import type { InboxComposeLaunch, InboxComposeSession } from '@plannotator/core/inbox-types';
 import { whenTime } from '../format';
-import { defaultStartProject, filterGroups, pickerRows, type ComposeGroup, type ComposeStart, type MachineLaunchProject, type PickerRow } from './model';
+import { defaultStartProject, filterGroups, folderProject, pickerRows, type ComposeGroup, type ComposeStart, type MachineLaunchProject, type PickerRow } from './model';
 
 /** This computer's key in the switch (a linked machine's is its id). */
 export const HERE = 'here';
@@ -25,7 +25,7 @@ export interface ToMachine {
   /** Its live sessions, in the picker's order. */
   groups: readonly ComposeGroup[];
   /** What can start there; a linked machine's projects carry `machine` and `machine_name`. Null: nothing starts there from here. */
-  launch: { agents: InboxComposeLaunch['agents']; projects: readonly MachineLaunchProject[] } | null;
+  launch: { agents: InboxComposeLaunch['agents']; projects: readonly MachineLaunchProject[]; orca_folders?: InboxComposeLaunch['orca_folders'] } | null;
   /** Why nothing starts there, in the folder menu's words ("Starting agents is off on Atlas"). */
   notice: string | null;
 }
@@ -98,9 +98,22 @@ function startRows(m: ToMachine, kinds: readonly { agent: string; name: string }
   // A linked machine's projects are its own: the project this window looks at is never one of them.
   const project = defaultStartProject(launch as InboxComposeLaunch, m.self ? current : null) as MachineLaunchProject | null;
   if (!project) return [];
-  return kinds.map((k) =>
+  const rows: ToItem[] = kinds.map((k) =>
     launch.agents.some((a) => a.agent === k.agent) ? startRow(m, k, project) : { type: 'missing' as const, key: `missing:${m.key}:${k.agent}`, agent: k.agent, name: k.name, machine: m },
   );
+  // Every other place, one click away: the machine's first agent in each other project, then in each folder Orca knows.
+  const first = launch.agents[0]!;
+  for (const other of otherPlaces(m, project)) rows.push(startRow(m, first, other));
+  return rows;
+}
+
+/** A machine's other projects that exist (most recently active first), then this computer's Orca folders that are not projects. */
+function otherPlaces(m: ToMachine, except: MachineLaunchProject | null): MachineLaunchProject[] {
+  const launch = m.launch;
+  if (!launch) return [];
+  const projects = launch.projects.filter((p) => p.id !== except?.id && p.exists && !p.slow);
+  const folders = m.self ? (launch.orca_folders ?? []).map((f) => folderProject(f.root, f.name)) : [];
+  return [...projects, ...folders];
 }
 
 /**
@@ -126,7 +139,7 @@ function startHits(m: ToMachine, kinds: readonly { agent: string; name: string }
       out.push(startRow(m, k, fallback));
       continue;
     }
-    for (const p of launch.projects) if (hit(k.name, machineWords, p.name, p.root, 'start new')) out.push(startRow(m, k, p));
+    for (const p of [...launch.projects, ...otherPlaces(m, null).filter((p) => p.id.startsWith('folder:'))]) if (hit(k.name, machineWords, p.name, p.root, 'start new')) out.push(startRow(m, k, p));
   }
   return out;
 }

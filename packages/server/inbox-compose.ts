@@ -40,7 +40,7 @@ import { basename } from "node:path";
 import { inboxHasUnsent, inboxRowArchived } from "@plannotator/shared/inbox/list";
 import { INBOX_CROSS_SITE_BODY, INBOX_MACHINE_WINDOW_ONLY_BODY, INBOX_WINDOW_ONLY_BODY, isCrossSiteRequest, isWindowRequest } from "./inbox-cross-site";
 import type { InboxReplyDraftRow, InboxTag } from "@plannotator/core/inbox-types";
-import type { InboxComposeProject, InboxComposeSession, InboxDraft, InboxDraftStatus, InboxLaunchFrom, InboxMessage, InboxProject, InboxSentFrom } from "@plannotator/core/inbox-types";
+import type { InboxComposeLaunch, InboxComposeProject, InboxComposeSession, InboxDraft, InboxDraftStatus, InboxLaunchFrom, InboxMessage, InboxProject, InboxSentFrom } from "@plannotator/core/inbox-types";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
 import { deleteInboxDraft, inboxDraftUploadIds, listInboxDrafts, saveInboxDraft } from "@plannotator/shared/inbox/drafts";
 import { InboxError } from "@plannotator/shared/inbox/schema";
@@ -75,6 +75,8 @@ const newestDraftFirst = (a: InboxReplyDraftRow, b: InboxReplyDraftRow) => (b.un
 export const INBOX_UPLOAD_SWEEP_MS = 60 * 60 * 1000;
 
 const iso = (ms: number) => new Date(ms).toISOString();
+/** The host an Orca chat's Claude writes as (the Claude Code mod's): a sleeping bot Home is always one. */
+const ORCA_HOME_HOST = "claude-code";
 
 /** A Send that would trust a folder: `to.launch` naming `trust` at all, whatever it holds. */
 function inboxPressesTrust(to: unknown): boolean {
@@ -118,6 +120,14 @@ export function createInboxCompose(options: {
   keepUploads?: () => Iterable<string>;
   /** A compose draft was saved, deleted or sent: every window's stream says `event: drafts`, so its Drafts count follows (#2593). */
   onDraftsChange?: () => void;
+  /**
+   * Each Orca bot's Home chat Orca has open (inbox-orca-places.ts `homes`): the session it last was and the bot's
+   * folder. To names it by its bot, and offers it asleep while its Claude sleeps: a Send waits for it, and the Orca wake
+   * rings it awake.
+   */
+  orcaHomes?: () => { bot: string; session: string; root: string | null; at: string | null }[];
+  /** Folders Orca knows (its repositories, the bots' folders): "Start new" offers each that is not a project yet (inbox-orca-places.ts). */
+  orcaFolders?: () => { name: string; root: string }[];
   /** Background runs' sessions (the Inbox assistant's own): never a To to pick. */
   background?: () => ReadonlySet<string>;
   coordinatorWorkers?: () => ReadonlySet<string>;
@@ -167,6 +177,9 @@ export function createInboxCompose(options: {
     const lastThreads = store.lastThreadsBySession();
     const groups = new Map<string, { project: InboxComposeProject["project"]; sessions: (InboxComposeSession & { activity: number })[] }>();
     const background = options.background?.();
+    const homes = options.orcaHomes?.() ?? [];
+    const botOf = new Map(homes.map((home) => [home.session, home.bot]));
+    const listed = new Set<string>();
     for (const entry of live.allLive()) {
       // An own start's agent answers its one thread only: never a To to pick. Nor is a background run.
       if (entry.unlisted || background?.has(entry.session)) continue;
@@ -182,8 +195,11 @@ export function createInboxCompose(options: {
         groups.set(key, group);
       }
       const last = lastThreads.get(entry.session);
+      const bot = botOf.get(entry.session);
+      listed.add(entry.session);
       group.sessions.push({
         ...(workers?.has(entry.session) ? { coordinator_started: true as const } : {}),
+        ...(bot ? { orca_bot: bot } : {}),
         session: entry.session,
         host: entry.host,
         started_at: iso(entry.startedAt),
@@ -199,12 +215,52 @@ export function createInboxCompose(options: {
         activity: Math.max(entry.startedAt, last ? Date.parse(last.at) : 0),
       });
     }
+    // An Orca bot's Home chat whose Claude sleeps: offered by its bot's name, asleep; a Send rings it awake (`sleepingHome`).
+    for (const home of homes) {
+      if (listed.has(home.session) || background?.has(home.session)) continue;
+      const root = placeOf(home.root, home.session, lastThreads);
+      if (root === null) continue;
+      const known = store.projectByRoot(root);
+      const head = known ? store.project(store.canonicalProjectId(known.id)) : null;
+      const key = head?.id ?? root;
+      let group = groups.get(key);
+      if (!group) {
+        // A bot's folder that is no project yet goes by its bot's name.
+        group = { project: head ? { id: head.id, name: head.name, root: head.root } : { id: null, name: home.root === root ? home.bot : basename(root) || root, root }, sessions: [] };
+        groups.set(key, group);
+      }
+      const last = lastThreads.get(home.session) ?? null;
+      // When it last did something: Orca's word, else its last thread here, else now (it is open in Orca now).
+      const at = home.at ?? last?.at ?? now().toISOString();
+      group.sessions.push({
+        session: home.session,
+        host: ORCA_HOME_HOST,
+        started_at: at,
+        last_seen_at: at,
+        busy: null,
+        idle_since: null,
+        last_thread: last ? { id: last.id, subject: last.subject, at: last.at } : null,
+        ...(root !== group.project.root ? { root } : {}),
+        label: home.bot,
+        orca_bot: home.bot,
+        sleeping: true,
+        activity: Date.parse(at),
+      });
+    }
     const ordered = [...groups.values()].map((group) => ({
       project: group.project,
       sessions: group.sessions.sort((a, b) => b.activity - a.activity || a.session.localeCompare(b.session)),
     }));
     ordered.sort((a, b) => (b.sessions[0]?.activity ?? 0) - (a.sessions[0]?.activity ?? 0) || a.project.name.localeCompare(b.project.name));
     return ordered.map((group) => ({ project: group.project, sessions: group.sessions.map(({ activity: _activity, ...session }) => session) }));
+  };
+
+  /** New message's To names an Orca bot's Home chat whose Claude sleeps (Orca has it open): it takes the message, and the Orca wake rings it. */
+  const sleepingHome = (to: unknown): { host: string; session: string; root: string | null } | null => {
+    const { host, session } = (to ?? {}) as Record<string, unknown>;
+    if (typeof session !== "string" || (host !== undefined && host !== ORCA_HOME_HOST)) return null;
+    const home = options.orcaHomes?.().find((one) => one.session === session);
+    return home ? { host: ORCA_HOME_HOST, session, root: home.root } : null;
   };
 
   const draftStatus = (draft: InboxDraft): InboxDraftStatus => (draft.to === null ? "none" : live.isSessionLive(draft.to.session) ? "live" : "ended");
@@ -272,7 +328,7 @@ export function createInboxCompose(options: {
       ? { ...prepared.to, root: prepared.project.root }
       : ownProject
         ? { host: INBOX_CLOUD_HOST, session: "", root: ownProject.root }
-        : live.composeTarget(body.to);
+        : (live.composeTarget(body.to) ?? sleepingHome(body.to));
     if (!target) {
       throw new InboxError("session_not_live", "That session is not live any more: nothing was sent. Pick a live session, or save it as a draft.");
     }
@@ -398,6 +454,13 @@ export function createInboxCompose(options: {
   };
 
   /** The launch block's Starts in, with config.json's own start commands (`start_in.own`) when there are any. */
+  /** The launch block with Orca's folders that are not projects yet (`orca_folders`), while something can start here. */
+  const withOrcaFolders = (block: InboxComposeLaunch | undefined): InboxComposeLaunch | undefined => {
+    if (!block || block.agents.length === 0 || !options.orcaFolders) return block;
+    const roots = new Set(block.projects.map((project) => project.root));
+    const folders = options.orcaFolders().filter((folder) => !roots.has(folder.root));
+    return folders.length > 0 ? { ...block, orca_folders: folders } : block;
+  };
   const withOwnStarts = <T>(block: T): T => {
     const own = options.ownStarts?.composeOwn() ?? [];
     const startIn = block && typeof block === "object" ? (block as { start_in?: object }).start_in : undefined;
@@ -468,7 +531,7 @@ export function createInboxCompose(options: {
         projects: withPlaces(sessionsModel(options.coordinatorWorkers?.()), here),
         ...(session ? { session: { session, live: live.askerLive(session) } } : {}),
         // Launch (only while `inboxLaunch.enabled`, on unless false; read live): the agents To offers to start and the folder menu's projects.
-        ...(options.launch ? { launch: withOwnStarts(await options.launch.composeBlock(owner && !isCrossSiteRequest(req) ? { pick: trustPick(url) } : null)) } : {}),
+        ...(options.launch ? { launch: withOwnStarts(withOrcaFolders(await options.launch.composeBlock(owner && !isCrossSiteRequest(req) ? { pick: trustPick(url) } : null))) } : {}),
       });
     }
     if (path === "/api/inbox/messages") {
