@@ -43,7 +43,7 @@ function world(orca: Partial<FakeOrcaState> = {}) {
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home");
   // Each bot's folder, as Orca keeps it: its bot.json says which bot (the stand-in's ids are "bot-<name>").
-  for (const [folder, name] of [["mr-reviewer", "MR reviewer"], ["launch", "Launch Eng"]] as const) {
+  for (const [folder, name] of [["review-bot", "Review bot"], ["build-bot", "Build bot"]] as const) {
     mkdirSync(join(home, ".orca", "bots", folder), { recursive: true });
     writeFileSync(join(home, ".orca", "bots", folder, "bot.json"), JSON.stringify({ id: `bot-${name}`, name }));
   }
@@ -51,7 +51,7 @@ function world(orca: Partial<FakeOrcaState> = {}) {
   mkdirSync(join(home, ".orca", "bots", "stray"), { recursive: true });
   const repo = join(home, "code", "harbor-api");
   mkdirSync(repo, { recursive: true });
-  const fake = makeFakeOrca(root, { running: true, repos: [{ id: "r1", displayName: "harbor-api", path: repo }], bots: [{ name: "MR reviewer", home: HOME_CHAT }, { name: "Launch Eng", home: LONELY_CHAT }], ...orca }, "orca-ide");
+  const fake = makeFakeOrca(root, { running: true, repos: [{ id: "r1", displayName: "harbor-api", path: repo }], bots: [{ name: "Review bot", home: HOME_CHAT }, { name: "Build bot", home: LONELY_CHAT }], ...orca }, "orca-ide");
   const environment = createAgentEnvironmentFor({ platform: "linux", homeDir: home, env: { PATH: `${fake.binDir}:/usr/bin:/bin`, HOME: home } });
   const clock = { ahead: 0 };
   const places = createInboxOrcaPlaces({ environment, sessionsOf: (chat) => (chat === HOME_CHAT ? [SESSION] : []), now: () => Date.now() + clock.ahead });
@@ -60,7 +60,7 @@ function world(orca: Partial<FakeOrcaState> = {}) {
 
 describe("reading Orca's answers", () => {
   test("bot names, the Home chat (not a closed one), and repositories; anything else reads as none", () => {
-    expect(orcaBotsOf({ bots: [{ name: "MR reviewer", id: "b1" }, { name: " " }, { name: "MR reviewer" }, {}, { name: "Thesis" }] })).toEqual([{ name: "MR reviewer", id: "b1" }, { name: "Thesis", id: null }]);
+    expect(orcaBotsOf({ bots: [{ name: "Review bot", id: "b1" }, { name: " " }, { name: "Review bot" }, {}, { name: "Notes bot" }] })).toEqual([{ name: "Review bot", id: "b1" }, { name: "Notes bot", id: null }]);
     expect(orcaBotsOf({ nope: 1 })).toEqual([]);
     expect(orcaBotFolders("/nowhere/at/all")).toEqual([]);
     expect(orcaHomeChatOf({ chats: [{ id: LONELY_CHAT, home: false }, { id: HOME_CHAT, home: true }] })).toEqual({ chat: HOME_CHAT, at: null });
@@ -76,12 +76,12 @@ describe("the places", () => {
     const { places, home, repo } = world();
     expect(places.homes()).toEqual([]);
     expect(places.folders()).toEqual([]);
-    // Launch Eng's Home chat was never named by a session here: nothing could take a message for it.
-    expect(await until(places.homes)).toEqual([{ bot: "MR reviewer", chat: HOME_CHAT, session: SESSION, root: join(home, ".orca", "bots", "mr-reviewer"), at: null }]);
+    // Build bot's Home chat was never named by a session here: nothing could take a message for it.
+    expect(await until(places.homes)).toEqual([{ bot: "Review bot", chat: HOME_CHAT, session: SESSION, root: join(home, ".orca", "bots", "review-bot"), at: null }]);
     // The bots' folders by their bots' names, then Orca's repositories.
     expect(await until(places.folders)).toEqual([
-      { name: "Launch Eng", root: join(home, ".orca", "bots", "launch") },
-      { name: "MR reviewer", root: join(home, ".orca", "bots", "mr-reviewer") },
+      { name: "Build bot", root: join(home, ".orca", "bots", "build-bot") },
+      { name: "Review bot", root: join(home, ".orca", "bots", "review-bot") },
       { name: "harbor-api", root: repo },
     ]);
   });
@@ -100,12 +100,12 @@ describe("the places", () => {
   });
 
   test("a busy bot's long list of chats (past 64 KB) still gives its Home", async () => {
-    const { places } = world({ bots: [{ name: "MR reviewer", home: HOME_CHAT, others: 300 }] });
-    expect((await until(places.homes)).map((h) => h.bot)).toEqual(["MR reviewer"]);
+    const { places } = world({ bots: [{ name: "Review bot", home: HOME_CHAT, others: 300 }] });
+    expect((await until(places.homes)).map((h) => h.bot)).toEqual(["Review bot"]);
   });
 
   test("a closed Home, an Orca with no bots, and Orca closed add nothing", async () => {
-    const closed = world({ bots: [{ name: "MR reviewer", home: HOME_CHAT, homeClosed: true }] });
+    const closed = world({ bots: [{ name: "Review bot", home: HOME_CHAT, homeClosed: true }] });
     closed.places.homes();
     await settle();
     expect(closed.places.homes()).toEqual([]);
@@ -128,9 +128,9 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
     const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-orca-homes-")));
     cleanup.push(() => rmSync(root, { recursive: true, force: true }));
     const store = InboxStore.open(join(root, "data"));
-    const botHome = join(root, "bots", "mr-reviewer");
+    const botHome = join(root, "bots", "review-bot");
     mkdirSync(botHome, { recursive: true });
-    const project = store.ensureProject({ name: "mr-reviewer", root: botHome });
+    const project = store.ensureProject({ name: "review-bot", root: botHome });
     // The Home's session wrote here once: where it works.
     store.sendMessage({ project_id: project.id, author: { kind: "agent", host: "claude-code", session: SESSION, name: "Claude Code" }, subject: "Review done", body: "Approved." });
     const live = createInboxLiveSessions({ store, serverSession: "srv" });
@@ -139,7 +139,7 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
       serverSession: "srv",
       live,
       orcaHomes: () => homes,
-      orcaFolders: () => [{ name: "mr-reviewer", root: botHome }, { name: "harbor-api", root: join(root, "harbor-api") }],
+      orcaFolders: () => [{ name: "review-bot", root: botHome }, { name: "harbor-api", root: join(root, "harbor-api") }],
       ...(launch ? { launch: { composeBlock: async () => launch, enabled: () => true } as never } : {}),
       resolveProject: async (path: string) => store.ensureProject({ name: "x", root: path }),
       readBody: async (req) => (await req.json()) as Record<string, unknown>,
@@ -164,23 +164,23 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
   }
 
   test("a sleeping Home is listed by its bot's name, asleep, in its project", async () => {
-    const { read, botHome } = compose([{ bot: "MR reviewer", session: SESSION, root: null, at: "2026-12-18T20:00:31.502Z" }]);
+    const { read, botHome } = compose([{ bot: "Review bot", session: SESSION, root: null, at: "2026-12-18T20:00:31.502Z" }]);
     const { projects } = await read();
     expect(projects).toHaveLength(1);
     expect(projects[0]!.project.root).toBe(botHome);
-    expect(projects[0]!.sessions[0]).toMatchObject({ session: SESSION, host: "claude-code", label: "MR reviewer", orca_bot: "MR reviewer", sleeping: true, busy: null, started_at: "2026-12-18T20:00:31.502Z" });
+    expect(projects[0]!.sessions[0]).toMatchObject({ session: SESSION, host: "claude-code", label: "Review bot", orca_bot: "Review bot", sleeping: true, busy: null, started_at: "2026-12-18T20:00:31.502Z" });
   });
 
   test("a Home is listed in its bot's folder, where it wrote last or not; with neither it is left out", async () => {
-    const elsewhere = compose([{ bot: "Thesis", session: SESSION, root: "/Users/me/.orca/bots/thesis", at: null }]);
+    const elsewhere = compose([{ bot: "Notes bot", session: SESSION, root: "/Users/me/.orca/bots/notes-bot", at: null }]);
     // Not a project yet: the group goes by the bot's name, not its folder's.
-    expect((await elsewhere.read()).projects.map((g) => [g.project.root, g.project.name, g.sessions[0]!.orca_bot])).toEqual([["/Users/me/.orca/bots/thesis", "Thesis", "Thesis"]]);
+    expect((await elsewhere.read()).projects.map((g) => [g.project.root, g.project.name, g.sessions[0]!.orca_bot])).toEqual([["/Users/me/.orca/bots/notes-bot", "Notes bot", "Notes bot"]]);
     const nowhere = compose([{ bot: "Researcher", session: "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", root: null, at: null }]);
     expect((await nowhere.read()).projects).toEqual([]);
   });
 
   test("only New message's To gets sleeping Homes: a coordinator's or the assistant's list of sessions does not", async () => {
-    const { model, read } = compose([{ bot: "MR reviewer", session: SESSION, root: null, at: null }]);
+    const { model, read } = compose([{ bot: "Review bot", session: SESSION, root: null, at: null }]);
     expect(model()).toEqual([]);
     // The same route read by any other view (the Board, a coordinator's agent menu, the palette) asks without orca_homes.
     expect((await read(false)).projects).toEqual([]);
@@ -193,7 +193,7 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
   });
 
   test("a Send to a sleeping Home writes the thread to its session; any other dead session is still refused", async () => {
-    const { send, store } = compose([{ bot: "MR reviewer", session: SESSION, root: null, at: null }]);
+    const { send, store } = compose([{ bot: "Review bot", session: SESSION, root: null, at: null }]);
     const sent = await send(SESSION);
     expect(sent.status).toBe(200);
     const message = store.message((sent.body.message as { id: string }).id)!;
@@ -204,7 +204,7 @@ describe("New message: a sleeping bot Home in To, a Send to it, and Orca's folde
   test("Start new gets Orca's folders that are not projects yet", async () => {
     const launch = { agents: [{ agent: "claude-code", name: "Claude Code" }], projects: [] } as unknown as InboxComposeLaunch;
     const c = compose([], launch);
-    launch.projects.push({ id: c.project.id, name: "mr-reviewer", root: c.botHome, exists: true });
+    launch.projects.push({ id: c.project.id, name: "review-bot", root: c.botHome, exists: true });
     const { launch: got } = await c.read();
     expect(got?.orca_folders?.map((f) => f.name)).toEqual(["harbor-api"]);
   });

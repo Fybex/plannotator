@@ -32,7 +32,7 @@ const FOLDERS_MAX = 200;
 
 /** An Orca bot's Home chat, as New message's To offers it. */
 export interface OrcaBotHome {
-  /** The bot's name, as Orca shows it ("MR reviewer"). */
+  /** The bot's name, as Orca shows it ("Review bot"). */
   bot: string;
   chat: string;
   /** The Claude Code session that chat last was. */

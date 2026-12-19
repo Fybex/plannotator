@@ -200,12 +200,12 @@ describe('the switch on a computer: who keeps a button', () => {
 });
 
 describe('Start new everywhere: every other project and the folders Orca knows', () => {
-  const folders = [{ name: 'tide-docs', root: '/Users/me/tide-docs' }, { name: 'chief-of-staff', root: '/Users/me/.orca/bots/chief-of-staff' }];
+  const folders = [{ name: 'tide-docs', root: '/Users/me/tide-docs' }, { name: 'helper-bot', root: '/Users/me/.orca/bots/helper-bot' }];
   const withFolders = (over: Partial<ToMachine> = {}) => lumen({ launch: { ...lumen().launch!, orca_folders: folders }, ...over });
 
   test('browsing: each agent in the default project, then the first agent in every other project and Orca folder', () => {
     const starts = read(browse([withFolders()])).filter((w) => w.startsWith('+'));
-    expect(starts).toEqual(['+ Claude Code in lantern-web', '+ Codex in lantern-web', '+ Pi in lantern-web', '+ Claude Code in harbor-api', '+ Claude Code in tide-docs', '+ Claude Code in chief-of-staff']);
+    expect(starts).toEqual(['+ Claude Code in lantern-web', '+ Codex in lantern-web', '+ Pi in lantern-web', '+ Claude Code in harbor-api', '+ Claude Code in tide-docs', '+ Claude Code in helper-bot']);
   });
 
   test("an Orca folder's row is a folder start, keyed apart from a project's", () => {
@@ -219,7 +219,7 @@ describe('Start new everywhere: every other project and the folders Orca knows',
   });
 
   test('typing offers every agent in a matching Orca folder', () => {
-    expect(read(typed([withFolders()], 'chief')).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in chief-of-staff', '+ Codex in chief-of-staff', '+ Pi in chief-of-staff']);
+    expect(read(typed([withFolders()], 'helper')).filter((w) => w.startsWith('+'))).toEqual(['+ Claude Code in helper-bot', '+ Codex in helper-bot', '+ Pi in helper-bot']);
   });
 
   test("a linked machine offers its own Orca folders, as starts there; this computer's stay off its list", () => {
